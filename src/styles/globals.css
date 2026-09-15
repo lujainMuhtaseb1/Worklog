@@ -112,3 +112,13 @@
     width: 100%;
   }
 }
+@media (max-width:760px) {
+  .form-grid.three .field input[type="date"] {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    appearance: auto;
+    -webkit-appearance: auto;
+  }
+}
