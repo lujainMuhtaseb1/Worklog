@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
+import {
+  useNavigate,
+} from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import {
   localISO,
   monthRange,
   parseLocalDate,
-  formatDate,
   MONTHS_AR,
 } from '../lib/helpers'
 
@@ -23,19 +28,26 @@ export default function Calendar() {
   const now = new Date()
   const today = localISO()
 
-  const [year, setYear] = useState(
-    now.getFullYear()
-  )
-  const [month, setMonth] = useState(
-    now.getMonth()
-  )
+  const [year, setYear] =
+    useState(now.getFullYear())
 
-  const [days, setDays] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [month, setMonth] =
+    useState(now.getMonth())
 
-  const nav = useNavigate()
-  const range = monthRange(year, month)
+  const [days, setDays] =
+    useState([])
+
+  const [loading, setLoading] =
+    useState(true)
+
+  const [error, setError] =
+    useState('')
+
+  const nav =
+    useNavigate()
+
+  const range =
+    monthRange(year, month)
 
   useEffect(() => {
     let mounted = true
@@ -49,9 +61,13 @@ export default function Calendar() {
         error: fetchError,
       } = await supabase
         .from('work_days')
-        .select(
-          'id,work_date,worker_daily_records(status)'
-        )
+        .select(`
+          id,
+          work_date,
+          is_holiday,
+          holiday_reason,
+          worker_daily_records(status)
+        `)
         .gte(
           'work_date',
           range.start
@@ -79,28 +95,34 @@ export default function Calendar() {
     return () => {
       mounted = false
     }
-  }, [range.start, range.end])
+  }, [
+    range.start,
+    range.end,
+  ])
 
-  const map = useMemo(
-    () =>
-      Object.fromEntries(
-        days.map(d => [
-          d.work_date,
-          d,
-        ])
-      ),
-    [days]
-  )
+  const map =
+    useMemo(
+      () =>
+        Object.fromEntries(
+          days.map(d => [
+            d.work_date,
+            d,
+          ])
+        ),
+      [days]
+    )
 
-  const first = parseLocalDate(
-    range.start
-  )
+  const first =
+    parseLocalDate(
+      range.start
+    )
 
-  const total = new Date(
-    year,
-    month + 1,
-    0
-  ).getDate()
+  const total =
+    new Date(
+      year,
+      month + 1,
+      0
+    ).getDate()
 
   const cells = []
 
@@ -119,33 +141,56 @@ export default function Calendar() {
   ) {
     cells.push(
       localISO(
-        new Date(year, month, d)
+        new Date(
+          year,
+          month,
+          d
+        )
       )
     )
   }
 
   function changeMonth(delta) {
-    const d = new Date(
-      year,
-      month + delta,
-      1
+    const d =
+      new Date(
+        year,
+        month + delta,
+        1
+      )
+
+    setYear(
+      d.getFullYear()
     )
 
-    setYear(d.getFullYear())
-    setMonth(d.getMonth())
+    setMonth(
+      d.getMonth()
+    )
   }
 
   function openDate(iso) {
-    if (iso > today) return
+    if (iso > today)
+      return
 
-    nav(`/daily-log?date=${iso}`)
+    nav(
+      `/daily-log?date=${iso}`
+    )
+  }
+
+  if (loading) {
+    return (
+      <div className="loading-block">
+        جارٍ تحميل التقويم...
+      </div>
+    )
   }
 
   return (
     <div className="page stack-lg">
       <div className="page-header">
         <div>
-          <h1>التقويم</h1>
+          <h1>
+            التقويم
+          </h1>
 
           <p className="muted">
             كل أيام الشهر ظاهرة هنا.
@@ -185,46 +230,58 @@ export default function Calendar() {
 
       <section className="card calendar-card">
         <div className="calendar-head">
-          {WEEKDAYS.map(x => (
-            <span key={x}>{x}</span>
-          ))}
+          {WEEKDAYS.map(
+            x => (
+              <span key={x}>
+                {x}
+              </span>
+            )
+          )}
         </div>
 
         <div className="calendar-grid">
-          {cells.map((iso, i) => {
-            if (!iso) {
-              return (
-                <div
-                  key={`empty-${i}`}
-                  className="calendar-empty"
-                />
-              )
-            }
+          {cells.map(
+            (iso, i) => {
+              if (!iso) {
+                return (
+                  <div
+                    key={`empty-${i}`}
+                    className="calendar-empty"
+                  />
+                )
+              }
 
-            const record = map[iso]
-            const future = iso > today
+              const record =
+                map[iso]
 
-            const present = (
-              record?.worker_daily_records ||
-              []
-            ).filter(
-              r => r.status === 'present'
-            ).length
+              const future =
+                iso > today
 
-            const absent = (
-              record?.worker_daily_records ||
-              []
-            ).filter(
-              r => r.status === 'absent'
-            ).length
+              const present =
+                (
+                  record?.worker_daily_records ||
+                  []
+                ).filter(
+                  r =>
+                    r.status ===
+                    'present'
+                ).length
 
-            return (
-              <button
-                key={iso}
-                type="button"
-                disabled={future}
-                className={`calendar-day ${
-                  record
+              const absent =
+                (
+                  record?.worker_daily_records ||
+                  []
+                ).filter(
+                  r =>
+                    r.status ===
+                    'absent'
+                ).length
+
+              const className =
+                `calendar-day ${
+                  record?.is_holiday
+                    ? 'holiday'
+                    : record
                     ? 'has-record'
                     : 'missing-record'
                 } ${
@@ -232,41 +289,60 @@ export default function Calendar() {
                     ? 'today'
                     : ''
                 } ${
-                  future ? 'future' : ''
-                }`}
-                onClick={() =>
-                  openDate(iso)
-                }
-                title={
                   future
-                    ? 'تاريخ مستقبلي'
-                    : record
-                    ? 'فتح السجل وتعديله'
-                    : 'إضافة سجل لهذا اليوم'
-                }
-              >
-                <strong>
-                  {Number(
-                    iso.slice(-2)
-                  )}
-                </strong>
+                    ? 'future'
+                    : ''
+                }`
 
-                <span>
-                  {future
-                    ? 'مستقبل'
-                    : record
-                    ? `${present} حاضر · ${absent} غياب`
-                    : 'غير مسجل'}
-                </span>
-              </button>
-            )
-          })}
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  disabled={future}
+                  className={className}
+                  onClick={() =>
+                    openDate(iso)
+                  }
+                  title={
+                    future
+                      ? 'تاريخ مستقبلي'
+                      : record?.is_holiday
+                      ? `عطلة${
+                          record.holiday_reason
+                            ? ` — ${record.holiday_reason}`
+                            : ''
+                        }`
+                      : record
+                      ? 'فتح السجل وتعديله'
+                      : 'إضافة سجل لهذا اليوم'
+                  }
+                >
+                  <strong>
+                    {Number(
+                      iso.slice(-2)
+                    )}
+                  </strong>
+
+                  <span>
+                    {future
+                      ? 'مستقبل'
+                      : record?.is_holiday
+                      ? 'عطلة'
+                      : record
+                      ? `${present} حاضر · ${absent} غياب`
+                      : 'غير مسجل'}
+                  </span>
+                </button>
+              )
+            }
+          )}
         </div>
       </section>
 
       <p className="muted small">
-        الأخضر = يوم مسجل، البرتقالي =
-        يوم حتى الآن لم يُسجل.
+        الأخضر = يوم مسجل، الأزرق =
+        عطلة، البرتقالي = يوم حتى الآن
+        لم يُسجل.
       </p>
     </div>
   )

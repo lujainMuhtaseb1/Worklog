@@ -41,14 +41,18 @@ export default function Reports() {
       : Number(monthParam)
 
   const initialYear =
-    Number.isInteger(requestedYear) &&
+    Number.isInteger(
+      requestedYear
+    ) &&
     requestedYear >= 2000 &&
     requestedYear <= 2100
       ? requestedYear
       : now.getFullYear()
 
   const initialMonth =
-    Number.isInteger(requestedMonth) &&
+    Number.isInteger(
+      requestedMonth
+    ) &&
     requestedMonth >= 0 &&
     requestedMonth <= 11
       ? requestedMonth
@@ -60,7 +64,9 @@ export default function Reports() {
   const [month, setMonth] =
     useState(initialMonth)
 
-  const [days, setDays] = useState([])
+  const [days, setDays] =
+    useState([])
+
   const [workers, setWorkers] =
     useState([])
 
@@ -71,24 +77,27 @@ export default function Reports() {
     useState('')
 
   const range =
-    monthRange(year, month)
+    monthRange(
+      year,
+      month
+    )
 
   useEffect(() => {
-    const yearParam =
+    const yParam =
       params.get('year')
 
-    const monthParam =
+    const mParam =
       params.get('month')
 
     const y =
-      yearParam === null
+      yParam === null
         ? null
-        : Number(yearParam)
+        : Number(yParam)
 
     const m =
-      monthParam === null
+      mParam === null
         ? null
-        : Number(monthParam)
+        : Number(mParam)
 
     if (
       Number.isInteger(y) &&
@@ -119,6 +128,8 @@ export default function Reports() {
             id,
             work_date,
             general_notes,
+            is_holiday,
+            holiday_reason,
             worker_daily_records(
               worker_id,
               status,
@@ -150,7 +161,10 @@ export default function Reports() {
     setWorkers(w.data || [])
     setLoading(false)
 
-    if (d.error || w.error) {
+    if (
+      d.error ||
+      w.error
+    ) {
       setMessage(
         'تعذر تحميل بعض بيانات التقرير.'
       )
@@ -161,67 +175,121 @@ export default function Reports() {
     load()
   }, [year, month])
 
-  const rows = useMemo(
-    () =>
-      days.flatMap(d =>
-        (
-          d.worker_daily_records ||
-          []
-        ).map(r => ({
-          date: d.work_date,
+  const rows =
+    useMemo(
+      () =>
+        days.flatMap(
+          d => {
+            if (
+              d.is_holiday
+            ) {
+              return [
+                {
+                  date:
+                    d.work_date,
 
-          day: weekdayName(
-            d.work_date
-          ),
+                  day:
+                    weekdayName(
+                      d.work_date
+                    ),
 
-          worker:
-            r.workers?.name || '',
+                  worker: '',
 
-          status:
-            r.status === 'present'
-              ? 'حاضر'
-              : 'غائب',
+                  status:
+                    'عطلة',
 
-          site:
-            r.work_sites?.name || '',
+                  site: '',
 
-          workType:
-            r.work_types?.name || '',
+                  workType:
+                    '',
 
-          details:
-            r.work_details || '',
+                  details:
+                    d.holiday_reason ||
+                    '',
 
-          notes:
-            r.notes ||
-            r.absence_reason ||
-            '',
-        }))
-      ),
-    [days]
-  )
+                  notes:
+                    d.general_notes ||
+                    '',
+                },
+              ]
+            }
+
+            return (
+              d.worker_daily_records ||
+              []
+            ).map(r => ({
+              date:
+                d.work_date,
+
+              day:
+                weekdayName(
+                  d.work_date
+                ),
+
+              worker:
+                r.workers?.name ||
+                '',
+
+              status:
+                r.status ===
+                'present'
+                  ? 'حاضر'
+                  : 'غائب',
+
+              site:
+                r.work_sites?.name ||
+                '',
+
+              workType:
+                r.work_types?.name ||
+                '',
+
+              details:
+                r.work_details ||
+                '',
+
+              notes:
+                r.notes ||
+                r.absence_reason ||
+                '',
+            }))
+          }
+        ),
+      [days]
+    )
 
   const missingDates =
     useMemo(() => {
-      const today = localISO()
+      const today =
+        localISO()
 
       const last =
-        range.end < today
+        range.end <
+        today
           ? range.end
           : today
 
-      if (last < range.start) {
+      if (
+        last <
+        range.start
+      ) {
         return []
       }
 
-      const existing = new Set(
-        days.map(d => d.work_date)
-      )
+      const existing =
+        new Set(
+          days.map(
+            d =>
+              d.work_date
+          )
+        )
 
       return daysBetween(
         range.start,
         last
       ).filter(
-        d => !existing.has(d)
+        d =>
+          !existing.has(d)
       )
     }, [
       days,
@@ -229,15 +297,26 @@ export default function Reports() {
       range.end,
     ])
 
+  const holidayCount =
+    days.filter(
+      d => d.is_holiday
+    ).length
+
   function changeMonth(delta) {
-    const d = new Date(
-      year,
-      month + delta,
-      1
+    const d =
+      new Date(
+        year,
+        month + delta,
+        1
+      )
+
+    setYear(
+      d.getFullYear()
     )
 
-    setYear(d.getFullYear())
-    setMonth(d.getMonth())
+    setMonth(
+      d.getMonth()
+    )
   }
 
   function excel() {
@@ -252,16 +331,17 @@ export default function Reports() {
       'ملاحظات',
     ]
 
-    const body = rows.map(r => [
-      formatDate(r.date),
-      r.day,
-      r.worker,
-      r.status,
-      r.site,
-      r.workType,
-      r.details,
-      r.notes,
-    ])
+    const body =
+      rows.map(r => [
+        formatDate(r.date),
+        r.day,
+        r.worker,
+        r.status,
+        r.site,
+        r.workType,
+        r.details,
+        r.notes,
+      ])
 
     downloadBlob(
       toExcelHtml(
@@ -282,12 +362,16 @@ export default function Reports() {
   function text() {
     const present =
       rows.filter(
-        r => r.status === 'حاضر'
+        r =>
+          r.status ===
+          'حاضر'
       ).length
 
     const absent =
       rows.filter(
-        r => r.status === 'غائب'
+        r =>
+          r.status ===
+          'غائب'
       ).length
 
     const lines = [
@@ -298,6 +382,15 @@ export default function Reports() {
 
       `أيام مسجلة: ${days.length}`,
 
+      `أيام العمل: ${
+        days.filter(
+          d =>
+            !d.is_holiday
+        ).length
+      }`,
+
+      `أيام العطلة: ${holidayCount}`,
+
       `أيام غير مسجلة حتى اليوم: ${missingDates.length}`,
 
       `إجمالي الحضور: ${present}`,
@@ -307,6 +400,22 @@ export default function Reports() {
       '',
 
       ...days.map(d => {
+        if (
+          d.is_holiday
+        ) {
+          return `${formatDate(
+            d.work_date
+          )} — ${weekdayName(
+            d.work_date
+          )}\nالحالة: عطلة\nسبب العطلة: ${
+            d.holiday_reason ||
+            '—'
+          }\nملاحظات: ${
+            d.general_notes ||
+            '—'
+          }`
+        }
+
         const rr =
           d.worker_daily_records ||
           []
@@ -326,7 +435,8 @@ export default function Reports() {
               r =>
                 r.workers?.name
             )
-            .join('، ') || '—'
+            .join('، ') ||
+          '—'
         }\nالغياب: ${
           rr
             .filter(
@@ -338,7 +448,8 @@ export default function Reports() {
               r =>
                 r.workers?.name
             )
-            .join('، ') || '—'
+            .join('، ') ||
+          '—'
         }\nملاحظات: ${
           d.general_notes ||
           '—'
@@ -368,7 +479,8 @@ export default function Reports() {
     window.print()
 
     setTimeout(() => {
-      document.title = 'WORKLOG'
+      document.title =
+        'WORKLOG'
     }, 1000)
   }
 
@@ -420,7 +532,8 @@ export default function Reports() {
         </div>
       </div>
 
-      {missingDates.length > 0 && (
+      {missingDates.length >
+        0 && (
         <div className="attention">
           <div>
             <strong>
@@ -428,7 +541,8 @@ export default function Reports() {
             </strong>
 
             <p className="muted small">
-              يوجد {missingDates.length}
+              يوجد{' '}
+              {missingDates.length}
               يوم حتى اليوم بدون سجل.
             </p>
           </div>
@@ -495,11 +609,12 @@ export default function Reports() {
                 year,
                 month
               )}{' '}
-              · {days.length} أيام مسجلة
-              ·{' '}
+              · {days.length} أيام مسجلة ·{' '}
+              {holidayCount} عطلات ·{' '}
               {
                 workers.filter(
-                  w => w.active
+                  w =>
+                    w.active
                 ).length
               }{' '}
               عمال نشطين
@@ -537,10 +652,10 @@ export default function Reports() {
           </div>
 
           <div>
-            <span>الأيام</span>
+            <span>العطلات</span>
 
             <strong>
-              {days.length}
+              {holidayCount}
             </strong>
           </div>
         </div>
@@ -559,39 +674,44 @@ export default function Reports() {
             </thead>
 
             <tbody>
-              {rows.map((r, i) => (
-                <tr
-                  key={`${r.date}-${r.worker}-${i}`}
-                >
-                  <td>
-                    {formatDate(
-                      r.date
-                    )}
-                  </td>
+              {rows.map(
+                (r, i) => (
+                  <tr
+                    key={`${r.date}-${r.worker}-${i}`}
+                  >
+                    <td>
+                      {formatDate(
+                        r.date
+                      )}
+                    </td>
 
-                  <td>
-                    {r.worker}
-                  </td>
+                    <td>
+                      {r.worker ||
+                        '—'}
+                    </td>
 
-                  <td>
-                    {r.status}
-                  </td>
+                    <td>
+                      {r.status}
+                    </td>
 
-                  <td>
-                    {r.site || '—'}
-                  </td>
+                    <td>
+                      {r.site ||
+                        '—'}
+                    </td>
 
-                  <td>
-                    {r.workType || '—'}
-                  </td>
+                    <td>
+                      {r.workType ||
+                        '—'}
+                    </td>
 
-                  <td>
-                    {r.details ||
-                      r.notes ||
-                      '—'}
-                  </td>
-                </tr>
-              ))}
+                    <td>
+                      {r.details ||
+                        r.notes ||
+                        '—'}
+                    </td>
+                  </tr>
+                )
+              )}
             </tbody>
           </table>
         </div>
@@ -612,7 +732,9 @@ function ExportCard({
         ⇩
       </div>
 
-      <h2>{title}</h2>
+      <h2>
+        {title}
+      </h2>
 
       <p className="muted">
         {text}

@@ -112,23 +112,98 @@
     width: 100%;
   }
 }
-/* ===== Mobile date input fix ===== */
+/* ===== Mobile date input final fix ===== */
 
 @media (max-width: 760px) {
   .form-grid.three > .field {
     min-width: 0;
     width: 100%;
+    max-width: 100%;
+    overflow: hidden;
   }
 
   .form-grid.three > .field input[type="date"] {
     display: block;
-    width: 100%;
+    width: calc(100% - 2px);
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+/* ===== Holiday styles ===== */
 
-    /* Prevent Safari's native date control from overflowing */
-    padding-left: 8px;
-    padding-right: 8px;
+.holiday-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: rgba(56,189,248,.05);
+  border: 1px solid rgba(56,189,248,.22);
+  border-radius: 9px;
+}
+
+.holiday-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.holiday-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--info);
+}
+
+.holiday-box > input {
+  flex: 1;
+  min-width: 220px;
+}
+
+.holiday-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px;
+  background: rgba(56,189,248,.05);
+  border: 1px solid rgba(56,189,248,.22);
+  border-radius: 9px;
+}
+
+.holiday-pill {
+  color: #8adfff;
+  background: rgba(56,189,248,.1);
+}
+
+.calendar-day.holiday {
+  border-color: rgba(56,189,248,.4);
+  background: rgba(56,189,248,.06);
+}
+
+.calendar-day.holiday span {
+  color: #8adfff;
+}
+
+.holiday-attention {
+  border-color: rgba(56,189,248,.25);
+  background: rgba(56,189,248,.05);
+}
+
+@media(max-width:760px) {
+  .holiday-box {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .holiday-box > input {
+    width: 100%;
+    min-width: 0;
   }
 }

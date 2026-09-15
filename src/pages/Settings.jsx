@@ -69,14 +69,8 @@ export default function Settings() {
       )
     }
 
-    setNotifications(
-      n.data || []
-    )
-
-    setDeleted(
-      d.data || []
-    )
-
+    setNotifications(n.data || [])
+    setDeleted(d.data || [])
     setLoading(false)
   }
 
@@ -85,6 +79,8 @@ export default function Settings() {
   }, [])
 
   async function markAll() {
+    setBusy(true)
+
     const { error } =
       await supabase
         .from('notifications')
@@ -108,6 +104,8 @@ export default function Settings() {
 
       await load()
     }
+
+    setBusy(false)
   }
 
   async function backup() {
@@ -171,28 +169,18 @@ export default function Settings() {
 
       const data = {
         app: 'WORKLOG',
-        version: 2,
+        version: 3,
         exported_at:
           new Date().toISOString(),
 
-        workers:
-          w.data || [],
-
-        work_sites:
-          s.data || [],
-
-        work_types:
-          t.data || [],
-
-        work_days:
-          d.data || [],
-
+        workers: w.data || [],
+        work_sites: s.data || [],
+        work_types: t.data || [],
+        work_days: d.data || [],
         worker_daily_records:
           r.data || [],
-
         notifications:
           n.data || [],
-
         deleted_records:
           del.data || [],
       }
@@ -223,9 +211,7 @@ export default function Settings() {
     }
   }
 
-  async function restoreBackup(
-    event
-  ) {
+  async function restoreBackup(event) {
     const file =
       event.target.files?.[0]
 
@@ -263,16 +249,14 @@ export default function Settings() {
         )
       }
 
-      /*
-       * منع استرجاع أيام مستقبلية
-       */
       const today = localISO()
 
       const futureDay =
         backup.work_days.find(
           day =>
             day?.work_date &&
-            day.work_date > today
+            day.work_date >
+              today
         )
 
       if (futureDay) {
@@ -281,9 +265,6 @@ export default function Settings() {
         )
       }
 
-      /*
-       * التحقق من صحة سجلات العمال
-       */
       const backupDayIds =
         new Set(
           backup.work_days.map(
@@ -315,7 +296,6 @@ export default function Settings() {
       setBusy(true)
       setMessage('')
 
-      // العمال
       if (backup.workers.length) {
         const { error } =
           await supabase
@@ -331,7 +311,6 @@ export default function Settings() {
         if (error) throw error
       }
 
-      // المواقع
       if (
         backup.work_sites.length
       ) {
@@ -351,18 +330,20 @@ export default function Settings() {
         if (error) throw error
       }
 
-      // أنواع العمل
       const typeMap =
         new Map()
 
       for (
-        const type of backup.work_types
+        const type of
+          backup.work_types
       ) {
         const {
           data: sameId,
           error: sameIdError,
         } = await supabase
-          .from('work_types')
+          .from(
+            'work_types'
+          )
           .select(
             'id,name'
           )
@@ -372,27 +353,26 @@ export default function Settings() {
           )
           .maybeSingle()
 
-        if (sameIdError) {
+        if (sameIdError)
           throw sameIdError
-        }
 
         if (sameId) {
-          const {
-            error,
-          } =
+          const { error } =
             await supabase
               .from(
                 'work_types'
               )
               .update({
-                name: type.name,
+                name:
+                  type.name,
               })
               .eq(
                 'id',
                 type.id
               )
 
-          if (error) throw error
+          if (error)
+            throw error
 
           typeMap.set(
             type.id,
@@ -406,7 +386,9 @@ export default function Settings() {
           data: sameName,
           error: sameNameError,
         } = await supabase
-          .from('work_types')
+          .from(
+            'work_types'
+          )
           .select('id')
           .eq(
             'name',
@@ -414,9 +396,8 @@ export default function Settings() {
           )
           .maybeSingle()
 
-        if (sameNameError) {
+        if (sameNameError)
           throw sameNameError
-        }
 
         if (sameName) {
           typeMap.set(
@@ -431,7 +412,9 @@ export default function Settings() {
           data: inserted,
           error,
         } = await supabase
-          .from('work_types')
+          .from(
+            'work_types'
+          )
           .insert(type)
           .select('id')
           .single()
@@ -444,7 +427,6 @@ export default function Settings() {
         )
       }
 
-      // أيام العمل
       const dayMap =
         new Map()
 
@@ -463,7 +445,9 @@ export default function Settings() {
           data: sameId,
           error: sameIdError,
         } = await supabase
-          .from('work_days')
+          .from(
+            'work_days'
+          )
           .select(
             'id,work_date'
           )
@@ -473,14 +457,22 @@ export default function Settings() {
           )
           .maybeSingle()
 
-        if (sameIdError) {
+        if (sameIdError)
           throw sameIdError
-        }
+
+        const isHoliday =
+          Boolean(
+            day.is_holiday
+          )
+
+        const holidayReason =
+          isHoliday
+            ? day.holiday_reason ||
+              null
+            : null
 
         if (sameId) {
-          const {
-            error,
-          } =
+          const { error } =
             await supabase
               .from(
                 'work_days'
@@ -489,13 +481,20 @@ export default function Settings() {
                 general_notes:
                   day.general_notes ||
                   null,
+
+                is_holiday:
+                  isHoliday,
+
+                holiday_reason:
+                  holidayReason,
               })
               .eq(
                 'id',
                 sameId.id
               )
 
-          if (error) throw error
+          if (error)
+            throw error
 
           dayMap.set(
             day.id,
@@ -509,7 +508,9 @@ export default function Settings() {
           data: sameDate,
           error: sameDateError,
         } = await supabase
-          .from('work_days')
+          .from(
+            'work_days'
+          )
           .select('id')
           .eq(
             'work_date',
@@ -517,9 +518,8 @@ export default function Settings() {
           )
           .maybeSingle()
 
-        if (sameDateError) {
+        if (sameDateError)
           throw sameDateError
-        }
 
         if (sameDate) {
           dayMap.set(
@@ -527,9 +527,7 @@ export default function Settings() {
             sameDate.id
           )
 
-          const {
-            error,
-          } =
+          const { error } =
             await supabase
               .from(
                 'work_days'
@@ -538,13 +536,20 @@ export default function Settings() {
                 general_notes:
                   day.general_notes ||
                   null,
+
+                is_holiday:
+                  isHoliday,
+
+                holiday_reason:
+                  holidayReason,
               })
               .eq(
                 'id',
                 sameDate.id
               )
 
-          if (error) throw error
+          if (error)
+            throw error
 
           continue
         }
@@ -553,19 +558,30 @@ export default function Settings() {
           data: inserted,
           error,
         } = await supabase
-          .from('work_days')
+          .from(
+            'work_days'
+          )
           .insert({
             id: day.id,
+
             work_date:
               day.work_date,
+
             general_notes:
               day.general_notes ||
               null,
+
+            is_holiday:
+              isHoliday,
+
+            holiday_reason:
+              holidayReason,
           })
           .select('id')
           .single()
 
-        if (error) throw error
+        if (error)
+          throw error
 
         dayMap.set(
           day.id,
@@ -573,10 +589,11 @@ export default function Settings() {
         )
       }
 
-      // سجلات العمال
       const recordPayload =
         backup.worker_daily_records
           .map(r => ({
+            id: r.id,
+
             work_day_id:
               dayMap.get(
                 r.work_day_id
@@ -647,7 +664,6 @@ export default function Settings() {
         if (error) throw error
       }
 
-      // التنبيهات
       if (
         Array.isArray(
           backup.notifications
@@ -670,7 +686,6 @@ export default function Settings() {
         if (error) throw error
       }
 
-      // سلة المحذوفات
       if (
         Array.isArray(
           backup.deleted_records
@@ -711,9 +726,7 @@ export default function Settings() {
     }
   }
 
-  async function restoreDeleted(
-    item
-  ) {
+  async function restoreDeleted(item) {
     const snapshot =
       item.record_data
 
@@ -728,9 +741,6 @@ export default function Settings() {
       return
     }
 
-    /*
-     * منع استرجاع يوم مستقبلي
-     */
     if (
       snapshot.work_date >
       localISO()
@@ -766,15 +776,19 @@ export default function Settings() {
         )
         .maybeSingle()
 
-      if (existingError) {
+      if (existingError)
         throw existingError
-      }
 
       if (existing) {
         throw new Error(
           'يوجد حالياً سجل بنفس التاريخ. احذفه أو راجعه أولاً قبل الاسترجاع.'
         )
       }
+
+      const isHoliday =
+        Boolean(
+          snapshot.is_holiday
+        )
 
       const {
         data: insertedDay,
@@ -783,44 +797,70 @@ export default function Settings() {
         .from('work_days')
         .insert({
           id: snapshot.id,
+
           work_date:
             snapshot.work_date,
+
           general_notes:
             snapshot.general_notes ||
             null,
+
+          is_holiday:
+            isHoliday,
+
+          holiday_reason:
+            isHoliday
+              ? snapshot.holiday_reason ||
+                null
+              : null,
         })
         .select('id')
         .single()
 
-      if (dayError) throw dayError
+      if (dayError)
+        throw dayError
 
-      const rows = (
-        snapshot.worker_daily_records ||
-        []
-      ).map(r => ({
-        id: r.id,
-        work_day_id:
-          insertedDay.id,
-        worker_id:
-          r.worker_id,
-        status:
-          r.status,
-        site_id:
-          r.site_id ||
-          null,
-        work_type_id:
-          r.work_type_id ||
-          null,
-        work_details:
-          r.work_details ||
-          null,
-        notes:
-          r.notes ||
-          null,
-        absence_reason:
-          r.absence_reason ||
-          null,
-      }))
+      /*
+       * العطلة المفروض ما يكون إلها
+       * سجلات عمال.
+       */
+      const rows = isHoliday
+        ? []
+        : (
+            snapshot.worker_daily_records ||
+            []
+          ).map(r => ({
+            id: r.id,
+
+            work_day_id:
+              insertedDay.id,
+
+            worker_id:
+              r.worker_id,
+
+            status:
+              r.status,
+
+            site_id:
+              r.site_id ||
+              null,
+
+            work_type_id:
+              r.work_type_id ||
+              null,
+
+            work_details:
+              r.work_details ||
+              null,
+
+            notes:
+              r.notes ||
+              null,
+
+            absence_reason:
+              r.absence_reason ||
+              null,
+          }))
 
       if (rows.length) {
         const {
@@ -833,7 +873,9 @@ export default function Settings() {
 
         if (rowsError) {
           await supabase
-            .from('work_days')
+            .from(
+              'work_days'
+            )
             .delete()
             .eq(
               'id',
@@ -845,8 +887,7 @@ export default function Settings() {
       }
 
       const {
-        error:
-          deleteBinError,
+        error: deleteBinError,
       } = await supabase
         .from(
           'deleted_records'
@@ -858,11 +899,6 @@ export default function Settings() {
         )
 
       if (deleteBinError) {
-        /*
-         * إذا فشل حذف النسخة من السلة،
-         * نرجع اليوم حتى لا تصبح
-         * العملية نصف مكتملة.
-         */
         await supabase
           .from('work_days')
           .delete()
@@ -894,9 +930,7 @@ export default function Settings() {
     }
   }
 
-  async function permanentlyDelete(
-    item
-  ) {
+  async function permanentlyDelete(item) {
     if (
       !confirm(
         'حذف النسخة من سلة المحذوفات نهائياً؟ لا يمكن التراجع عن ذلك.'
@@ -926,6 +960,49 @@ export default function Settings() {
     } else {
       showMessage(
         'تم الحذف النهائي.'
+      )
+
+      await load()
+    }
+
+    setBusy(false)
+  }
+
+  async function permanentlyDeleteAll() {
+    if (
+      deleted.length === 0
+    ) {
+      return
+    }
+
+    const ok = confirm(
+      `سيتم حذف جميع السجلات الموجودة في سلة المحذوفات (${deleted.length}) نهائياً. لا يمكن التراجع عن ذلك. هل تريد المتابعة؟`
+    )
+
+    if (!ok) return
+
+    setBusy(true)
+    setMessage('')
+
+    const { error } =
+      await supabase
+        .from(
+          'deleted_records'
+        )
+        .delete()
+        .eq(
+          'table_name',
+          'work_days'
+        )
+
+    if (error) {
+      showMessage(
+        `تعذر حذف السلة بالكامل: ${error.message}`,
+        'danger'
+      )
+    } else {
+      showMessage(
+        'تم حذف جميع عناصر سلة المحذوفات نهائياً.'
       )
 
       await load()
@@ -1031,46 +1108,48 @@ export default function Settings() {
             </div>
           ) : (
             <div className="notification-list">
-              {notifications.map(n => (
-                <div
-                  className={`notification ${
-                    n.is_read
-                      ? 'read'
-                      : ''
-                  }`}
-                  key={n.id}
-                >
-                  <span className="notification-dot" />
+              {notifications.map(
+                n => (
+                  <div
+                    className={`notification ${
+                      n.is_read
+                        ? 'read'
+                        : ''
+                    }`}
+                    key={n.id}
+                  >
+                    <span className="notification-dot" />
 
-                  <div>
-                    <strong>
-                      {n.type ===
-                      'missing_day'
-                        ? 'يوم غير مسجل'
-                        : n.type ===
-                          'missing_data'
-                        ? 'بيانات ناقصة'
-                        : 'تنبيه'}
-                    </strong>
+                    <div>
+                      <strong>
+                        {n.type ===
+                        'missing_day'
+                          ? 'يوم غير مسجل'
+                          : n.type ===
+                            'missing_data'
+                          ? 'بيانات ناقصة'
+                          : 'تنبيه'}
+                      </strong>
 
-                    <p>
-                      {n.message}
-                    </p>
+                      <p>
+                        {n.message}
+                      </p>
 
-                    <small>
-                      {n.related_date
-                        ? formatDate(
-                            n.related_date
-                          )
-                        : new Date(
-                            n.created_at
-                          ).toLocaleString(
-                            'ar'
-                          )}
-                    </small>
+                      <small>
+                        {n.related_date
+                          ? formatDate(
+                              n.related_date
+                            )
+                          : new Date(
+                              n.created_at
+                            ).toLocaleString(
+                              'ar'
+                            )}
+                      </small>
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              )}
             </div>
           )}
         </section>
@@ -1101,9 +1180,23 @@ export default function Settings() {
             </p>
           </div>
 
-          <span className="pill">
-            {deleted.length}
-          </span>
+          <div className="tool-row">
+            <span className="pill">
+              {deleted.length}
+            </span>
+
+            {deleted.length > 0 && (
+              <button
+                className="danger-btn"
+                onClick={
+                  permanentlyDeleteAll
+                }
+                disabled={busy}
+              >
+                حذف الكل نهائياً
+              </button>
+            )}
+          </div>
         </div>
 
         {loading ? (
@@ -1117,56 +1210,58 @@ export default function Settings() {
           </div>
         ) : (
           <div className="deleted-list">
-            {deleted.map(item => (
-              <div
-                className="deleted-row"
-                key={item.id}
-              >
-                <div>
-                  <strong>
-                    {formatDate(
-                      item.record_data
-                        ?.work_date
-                    )}
-                  </strong>
+            {deleted.map(
+              item => (
+                <div
+                  className="deleted-row"
+                  key={item.id}
+                >
+                  <div>
+                    <strong>
+                      {formatDate(
+                        item.record_data
+                          ?.work_date
+                      )}
+                    </strong>
 
-                  <span className="muted small">
-                    حُذف في{' '}
-                    {new Date(
-                      item.deleted_at
-                    ).toLocaleString(
-                      'ar'
-                    )}
-                  </span>
+                    <span className="muted small">
+                      حُذف في{' '}
+                      {new Date(
+                        item.deleted_at
+                      ).toLocaleString(
+                        'ar'
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="tool-row">
+                    <button
+                      className="secondary small-btn"
+                      onClick={() =>
+                        restoreDeleted(
+                          item
+                        )
+                      }
+                      disabled={busy}
+                    >
+                      استرجاع
+                    </button>
+
+                    <button
+                      className="danger-btn small-btn"
+                      onClick={() =>
+                        permanentlyDelete(
+                          item
+                        )
+                      }
+                      disabled={busy}
+                    >
+                      حذف نهائي
+                    </button>
+                  </div>
                 </div>
-
-                <div className="tool-row">
-                  <button
-                    className="secondary small-btn"
-                    onClick={() =>
-                      restoreDeleted(
-                        item
-                      )
-                    }
-                    disabled={busy}
-                  >
-                    استرجاع
-                  </button>
-
-                  <button
-                    className="danger-btn small-btn"
-                    onClick={() =>
-                      permanentlyDelete(
-                        item
-                      )
-                    }
-                    disabled={busy}
-                  >
-                    حذف نهائي
-                  </button>
-                </div>
-              </div>
-            ))}
+              )
+            )}
           </div>
         )}
       </section>
@@ -1179,8 +1274,7 @@ export default function Settings() {
             </h2>
 
             <p className="muted small">
-              إجراءات إضافية أثناء
-              التشغيل.
+              إجراءات إضافية أثناء التشغيل.
             </p>
           </div>
         </div>

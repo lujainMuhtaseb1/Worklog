@@ -166,7 +166,6 @@ export default function Workers(){
           <input
             value={name}
             onChange={e=>setName(e.target.value)}
-            placeholder="مثلاً: أحمد محمد"
             required
           />
         </div>

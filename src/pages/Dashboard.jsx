@@ -37,6 +37,8 @@ export default function Dashboard() {
           id,
           work_date,
           general_notes,
+          is_holiday,
+          holiday_reason,
           worker_daily_records(
             worker_id,
             status,
@@ -68,60 +70,63 @@ export default function Dashboard() {
     ])
 
     if (d.error || w.error || s.error) {
-      setError(
-        'تعذر تحميل بيانات الشهر بالكامل.'
-      )
+      setError('تعذر تحميل بيانات الشهر بالكامل.')
     }
 
     setDays(d.data || [])
     setWorkers(w.data || [])
     setSites(s.data || [])
 
-    // كل أيام الشهر حتى اليوم محسوبة.
-    // الجمعة ليست مستثناة.
+    /*
+     * الأيام التي لا يوجد لها سجل حتى اليوم
+     * الجمعة مش مستثناة.
+     * أيام العطلة تعتبر مسجلة، لذلك لا تظهر Missing Day.
+     */
     const today = localISO()
+
     const endForMissing =
-      range.end < today ? range.end : today
+      range.end < today
+        ? range.end
+        : today
 
     const existing = new Set(
-      (d.data || []).map(v => v.work_date)
+      (d.data || []).map(day => day.work_date)
     )
 
     const expected = daysBetween(
       range.start,
       endForMissing
-    ).filter(date => !existing.has(date))
+    ).filter(
+      date => !existing.has(date)
+    )
 
     if (expected.length) {
       const notificationsPayload = expected
-  .slice(0, 50)
-  .map(date => ({
-    type: 'missing_day',
-    message: `لا يوجد سجل عمل ليوم ${formatDate(date)}.`,
-    related_date: date,
-    is_read: false,
-  }))
+        .slice(0, 50)
+        .map(date => ({
+          type: 'missing_day',
+          message: `لا يوجد سجل عمل ليوم ${formatDate(date)}.`,
+          related_date: date,
+          is_read: false,
+        }))
 
-if (notificationsPayload.length) {
-  const { error: notificationError } =
-    await supabase
-      .from('notifications')
-      .upsert(
-        notificationsPayload,
-        {
-          onConflict:
-            'type,related_date',
-          ignoreDuplicates: true,
-        }
-      )
+      const { error: notificationError } =
+        await supabase
+          .from('notifications')
+          .upsert(
+            notificationsPayload,
+            {
+              onConflict: 'type,related_date',
+              ignoreDuplicates: true,
+            }
+          )
 
-  if (notificationError) {
-    console.error(
-      'Notification error:',
-      notificationError
-    )
-  }
-}
+      if (notificationError) {
+        console.error(
+          'Notification error:',
+          notificationError
+        )
+      }
     }
 
     setLoading(false)
@@ -133,28 +138,28 @@ if (notificationsPayload.length) {
 
   const stats = useMemo(() => {
     const all = days.flatMap(
-      d => d.worker_daily_records || []
+      day => day.worker_daily_records || []
     )
 
     const present = all.filter(
-      r => r.status === 'present'
+      record => record.status === 'present'
     ).length
 
     const absent = all.filter(
-      r => r.status === 'absent'
+      record => record.status === 'absent'
     ).length
 
-    const totalRecorded =
-      present + absent
+    const totalRecorded = present + absent
 
     const today = localISO()
+
     const end =
       range.end < today
         ? range.end
         : today
 
     const existing = new Set(
-      days.map(x => x.work_date)
+      days.map(day => day.work_date)
     )
 
     const missing =
@@ -163,19 +168,27 @@ if (notificationsPayload.length) {
             range.start,
             end
           ).filter(
-            d => !existing.has(d)
+            date => !existing.has(date)
           )
         : []
+
+    const workDays = days.filter(
+      day => !day.is_holiday
+    ).length
+
+    const holidays = days.filter(
+      day => day.is_holiday
+    ).length
 
     return {
       present,
       absent,
-      workDays: days.length,
+      workDays,
+      holidays,
       missing,
       attendance: totalRecorded
         ? Math.round(
-            (present / totalRecorded) *
-              100
+            (present / totalRecorded) * 100
           )
         : 0,
     }
@@ -187,20 +200,26 @@ if (notificationsPayload.length) {
 
   const workerStats = useMemo(
     () =>
-      workers.map(w => {
-        const records = days.flatMap(d =>
-          (d.worker_daily_records || []).filter(
-            r => r.worker_id === w.id
-          )
+      workers.map(worker => {
+        const records = days.flatMap(
+          day =>
+            (day.worker_daily_records || []).filter(
+              record =>
+                record.worker_id === worker.id
+            )
         )
 
         return {
-          ...w,
+          ...worker,
+
           present: records.filter(
-            r => r.status === 'present'
+            record =>
+              record.status === 'present'
           ).length,
+
           absent: records.filter(
-            r => r.status === 'absent'
+            record =>
+              record.status === 'absent'
           ).length,
         }
       }),
@@ -231,6 +250,7 @@ if (notificationsPayload.length) {
       <div className="page-header">
         <div>
           <h1>نظرة عامة</h1>
+
           <p className="muted">
             الصورة الكاملة للعمل لهذا الشهر
             في مكان واحد.
@@ -272,8 +292,9 @@ if (notificationsPayload.length) {
         <Stat
           label="العمال النشطون"
           value={
-            workers.filter(w => w.active)
-              .length
+            workers.filter(
+              worker => worker.active
+            ).length
           }
         />
 
@@ -298,6 +319,45 @@ if (notificationsPayload.length) {
         />
       </div>
 
+      {stats.holidays > 0 && (
+        <div className="attention holiday-attention">
+          <div>
+            <strong>أيام العطلة</strong>
+
+            <p className="muted small">
+              هذا الشهر يحتوي على{' '}
+              {stats.holidays}{' '}
+              {stats.holidays === 1
+                ? 'يوم عطلة'
+                : 'أيام عطلة'}
+              ، وهي غير محسوبة كأيام عمل.
+            </p>
+          </div>
+
+          <div className="attention-dates">
+            {days
+              .filter(day => day.is_holiday)
+              .map(day => (
+                <button
+                  key={day.id}
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      `/daily-log?date=${day.work_date}`
+                    )
+                  }
+                  title={
+                    day.holiday_reason ||
+                    'عطلة'
+                  }
+                >
+                  {formatDate(day.work_date)}
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
+
       {stats.missing.length > 0 && (
         <div className="attention">
           <div>
@@ -314,17 +374,17 @@ if (notificationsPayload.length) {
           <div className="attention-dates">
             {stats.missing
               .slice(0, 8)
-              .map(d => (
+              .map(date => (
                 <button
-                  key={d}
+                  key={date}
                   type="button"
                   onClick={() =>
                     navigate(
-                      `/daily-log?date=${d}`
+                      `/daily-log?date=${date}`
                     )
                   }
                 >
-                  {formatDate(d)}
+                  {formatDate(date)}
                 </button>
               ))}
 
@@ -341,9 +401,10 @@ if (notificationsPayload.length) {
         <div className="section-head">
           <div>
             <h2>السجل الشهري</h2>
+
             <p className="muted small">
-              اضغط على أي يوم لفتح سجله
-              وتعديله.
+              عرض الأيام من بداية الشهر إلى
+              نهايته.
             </p>
           </div>
         </div>
@@ -359,6 +420,7 @@ if (notificationsPayload.length) {
                 <tr>
                   <th>التاريخ</th>
                   <th>اليوم</th>
+                  <th>الحالة</th>
                   <th>الحضور</th>
                   <th>الغياب</th>
                   <th>المواقع</th>
@@ -368,89 +430,122 @@ if (notificationsPayload.length) {
               </thead>
 
               <tbody>
-                {days.map(d => {
-                  const rr =
-                    d.worker_daily_records ||
-                    []
+                {days.map(day => {
+                  const records =
+                    day.worker_daily_records || []
 
-                  const p = rr.filter(
-                    r =>
-                      r.status ===
-                      'present'
-                  ).length
+                  const presentRecords =
+                    records.filter(
+                      record =>
+                        record.status ===
+                        'present'
+                    )
 
-                  const a = rr.filter(
-                    r =>
-                      r.status ===
-                      'absent'
-                  ).length
+                  const absentRecords =
+                    records.filter(
+                      record =>
+                        record.status ===
+                        'absent'
+                    )
+
+                  const sitesForDay = [
+                    ...new Set(
+                      presentRecords
+                        .map(
+                          record =>
+                            record.work_sites?.name
+                        )
+                        .filter(Boolean)
+                    ),
+                  ]
+
+                  const workTypesForDay = [
+                    ...new Set(
+                      presentRecords
+                        .map(
+                          record =>
+                            record.work_types?.name
+                        )
+                        .filter(Boolean)
+                    ),
+                  ]
 
                   return (
                     <tr
-                      key={d.id}
+                      key={day.id}
                       className="clickable-row"
                       onClick={() =>
                         navigate(
-                          `/daily-log?date=${d.work_date}`
+                          `/daily-log?date=${day.work_date}`
                         )
                       }
                     >
                       <td>
                         {formatDate(
-                          d.work_date
+                          day.work_date
                         )}
                       </td>
 
                       <td>
                         {weekdayName(
-                          d.work_date
+                          day.work_date
                         )}
                       </td>
 
                       <td>
-                        <span className="pill success">
-                          {p}
-                        </span>
+                        {day.is_holiday ? (
+                          <span className="pill holiday-pill">
+                            عطلة
+                          </span>
+                        ) : (
+                          <span className="muted small">
+                            يوم عمل
+                          </span>
+                        )}
                       </td>
 
                       <td>
-                        <span className="pill danger">
-                          {a}
-                        </span>
+                        {day.is_holiday
+                          ? '—'
+                          : (
+                              <span className="pill success">
+                                {
+                                  presentRecords.length
+                                }
+                              </span>
+                            )}
                       </td>
 
                       <td>
-                        {[
-                          ...new Set(
-                            rr
-                              .map(
-                                r =>
-                                  r
-                                    .work_sites
-                                    ?.name
-                              )
-                              .filter(Boolean)
-                          ),
-                        ].join('، ') || '—'}
+                        {day.is_holiday
+                          ? '—'
+                          : (
+                              <span className="pill danger">
+                                {
+                                  absentRecords.length
+                                }
+                              </span>
+                            )}
                       </td>
 
                       <td>
-                        {[
-                          ...new Set(
-                            rr
-                              .map(
-                                r =>
-                                  r
-                                    .work_types
-                                    ?.name
-                              )
-                              .filter(Boolean)
-                          ),
-                        ].join('، ') || '—'}
+                        {day.is_holiday
+                          ? '—'
+                          : sitesForDay.join('، ') ||
+                            '—'}
+                      </td>
+
+                      <td>
+                        {day.is_holiday
+                          ? day.holiday_reason ||
+                            'عطلة'
+                          : workTypesForDay.join(
+                              '، '
+                            ) || '—'}
                       </td>
 
                       <td className="muted">
-                        {d.general_notes ||
+                        {day.general_notes ||
                           '—'}
                       </td>
                     </tr>
@@ -469,15 +564,15 @@ if (notificationsPayload.length) {
           </div>
 
           <div className="mini-list">
-            {workerStats.map(w => (
+            {workerStats.map(worker => (
               <div
                 className="mini-row"
-                key={w.id}
+                key={worker.id}
               >
                 <span>
-                  {w.name}
+                  {worker.name}
 
-                  {!w.active && (
+                  {!worker.active && (
                     <small className="muted">
                       {' '}
                       · معطّل
@@ -486,9 +581,15 @@ if (notificationsPayload.length) {
                 </span>
 
                 <span className="muted">
-                  حضور <b>{w.present}</b>
+                  حضور{' '}
+                  <b>
+                    {worker.present}
+                  </b>
                   {' · '}
-                  غياب <b>{w.absent}</b>
+                  غياب{' '}
+                  <b>
+                    {worker.absent}
+                  </b>
                 </span>
               </div>
             ))}
@@ -518,7 +619,7 @@ if (notificationsPayload.length) {
 
             <p className="muted small">
               الحضور ÷ إجمالي سجلات الحضور
-              والغياب المسجلة.
+              والغياب.
             </p>
           </div>
         </section>
@@ -533,6 +634,7 @@ function Stat({ label, value }) {
       <span className="muted small">
         {label}
       </span>
+
       <strong>{value}</strong>
     </div>
   )

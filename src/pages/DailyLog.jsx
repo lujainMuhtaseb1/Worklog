@@ -29,11 +29,16 @@ export default function DailyLog() {
 
   const today = localISO()
   const todayParts = today.split('-').map(Number)
+
   const [viewYear, setViewYear] = useState(todayParts[0])
-  const [viewMonth, setViewMonth] = useState(todayParts[1] - 1)
+  const [viewMonth, setViewMonth] = useState(
+    todayParts[1] - 1
+  )
 
   const [date, setDate] = useState(today)
   const [generalNotes, setGeneralNotes] = useState('')
+  const [isHoliday, setIsHoliday] = useState(false)
+
   const [rows, setRows] = useState({})
   const [selectedDay, setSelectedDay] = useState(null)
 
@@ -47,31 +52,41 @@ export default function DailyLog() {
     [workers]
   )
 
-  // عند تعديل سجل قديم، نُظهر أيضاً العمال الذين أصبحوا غير نشطين حالياً.
-  // هذا يمنع فقدان سجلاتهم التاريخية.
   const formWorkers = useMemo(() => {
     if (!selectedDay) return activeWorkers
 
     const day = days.find(d => d.id === selectedDay)
+
     const recordedIds = new Set(
-      (day?.worker_daily_records || []).map(r => r.worker_id)
+      (day?.worker_daily_records || []).map(
+        r => r.worker_id
+      )
     )
 
-    return workers.filter(w => w.active || recordedIds.has(w.id))
-  }, [workers, activeWorkers, days, selectedDay])
+    return workers.filter(
+      w => w.active || recordedIds.has(w.id)
+    )
+  }, [
+    workers,
+    activeWorkers,
+    days,
+    selectedDay,
+  ])
 
   const visibleWorkers = useMemo(
     () =>
       formWorkers.filter(w =>
-        w.name.toLowerCase().includes(search.toLowerCase())
+        w.name
+          .toLowerCase()
+          .includes(search.toLowerCase())
       ),
     [formWorkers, search]
   )
 
-  // في السجل الجديد نعرض المواقع النشطة فقط.
-  // عند تعديل سجل قديم نعرض أيضاً الموقع القديم إذا كان أصبح معطلاً.
   const selectableSites = useMemo(() => {
-    if (!selectedDay) return sites.filter(s => s.active)
+    if (!selectedDay) {
+      return sites.filter(s => s.active)
+    }
 
     const day = days.find(d => d.id === selectedDay)
 
@@ -84,32 +99,50 @@ export default function DailyLog() {
     return sites.filter(
       s => s.active || recordedSiteIds.has(s.id)
     )
-  }, [sites, days, selectedDay])
+  }, [
+    sites,
+    days,
+    selectedDay,
+  ])
 
-  function buildRows(day = null, workerList = formWorkers) {
+  function buildRows(
+    day = null,
+    workerList = formWorkers
+  ) {
     const result = {}
 
     workerList.forEach(w => {
       result[w.id] = emptyRow()
     })
 
-    ;(day?.worker_daily_records || []).forEach(r => {
-      result[r.worker_id] = {
-        status: r.status,
-        siteId: r.site_id || '',
-        workTypeId: r.work_type_id || '',
-        workTypeName: r.work_types?.name || '',
-        details: r.work_details || '',
-        notes: r.notes || '',
-        absenceReason: r.absence_reason || '',
+    ;(day?.worker_daily_records || []).forEach(
+      r => {
+        result[r.worker_id] = {
+          status: r.status,
+          siteId: r.site_id || '',
+          workTypeId: r.work_type_id || '',
+          workTypeName:
+            r.work_types?.name || '',
+          details: r.work_details || '',
+          notes: r.notes || '',
+          absenceReason:
+            r.absence_reason || '',
+        }
       }
-    })
+    )
 
     return result
   }
 
-  const monthRangeValue = monthRange(viewYear, viewMonth)
-  const draftKey = `worklog-daily-log-draft-${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`
+  const monthRangeValue = monthRange(
+    viewYear,
+    viewMonth
+  )
+
+  const draftKey =
+    `worklog-daily-log-draft-${viewYear}-${String(
+      viewMonth + 1
+    ).padStart(2, '0')}`
 
   function daySelect(dateValue) {
     return supabase
@@ -118,6 +151,8 @@ export default function DailyLog() {
         id,
         work_date,
         general_notes,
+        is_holiday,
+        holiday_reason,
         worker_daily_records(
           id,
           worker_id,
@@ -140,13 +175,14 @@ export default function DailyLog() {
     try {
       sessionStorage.removeItem(key)
     } catch {
-      // Draft persistence is optional and must never block the app.
+      // Ignore storage errors.
     }
   }
 
   function hasDraftContent() {
     return Boolean(
       generalNotes.trim() ||
+      isHoliday ||
       Object.values(rows).some(r =>
         r.status ||
         r.siteId ||
@@ -171,6 +207,7 @@ export default function DailyLog() {
         JSON.stringify({
           date,
           generalNotes,
+          isHoliday,
           rows,
           selectedDay,
         })
@@ -182,18 +219,40 @@ export default function DailyLog() {
 
   function restoreDraft() {
     try {
-      const raw = sessionStorage.getItem(draftKey)
+      const raw =
+        sessionStorage.getItem(draftKey)
+
       if (!raw) return false
 
       const draft = JSON.parse(raw)
-      if (!draft || typeof draft !== 'object') return false
 
-      if (draft.date && draft.date <= localISO()) {
+      if (
+        !draft ||
+        typeof draft !== 'object'
+      ) {
+        return false
+      }
+
+      if (
+        draft.date &&
+        draft.date <= localISO()
+      ) {
         setDate(draft.date)
       }
-      setGeneralNotes(draft.generalNotes || '')
+
+      setGeneralNotes(
+        draft.generalNotes || ''
+      )
+
+      setIsHoliday(
+        Boolean(draft.isHoliday)
+      )
+
       setRows(draft.rows || {})
-      setSelectedDay(draft.selectedDay || null)
+      setSelectedDay(
+        draft.selectedDay || null
+      )
+
       return true
     } catch {
       clearDraft()
@@ -202,7 +261,12 @@ export default function DailyLog() {
   }
 
   function changeMonth(delta) {
-    const next = new Date(viewYear, viewMonth + delta, 1)
+    const next = new Date(
+      viewYear,
+      viewMonth + delta,
+      1
+    )
+
     const nextYear = next.getFullYear()
     const nextMonth = next.getMonth()
 
@@ -210,7 +274,11 @@ export default function DailyLog() {
     setViewMonth(nextMonth)
     setError('')
 
-    const nextRange = monthRange(nextYear, nextMonth)
+    const nextRange = monthRange(
+      nextYear,
+      nextMonth
+    )
+
     const nextDate =
       nextRange.start > localISO()
         ? localISO()
@@ -220,6 +288,7 @@ export default function DailyLog() {
 
     setDate(nextDate)
     setGeneralNotes('')
+    setIsHoliday(false)
     setSelectedDay(null)
     setRows({})
   }
@@ -228,51 +297,70 @@ export default function DailyLog() {
     setLoading(true)
     setError('')
 
-    const [w, s, t, d] = await Promise.all([
-      supabase
-        .from('workers')
-        .select('*')
-        .order('name'),
+    const [w, s, t, d] =
+      await Promise.all([
+        supabase
+          .from('workers')
+          .select('*')
+          .order('name'),
 
-      // نحمّل كل المواقع حتى لا يختفي موقع قديم عند تعديل سجل تاريخي.
-      supabase
-        .from('work_sites')
-        .select('*')
-        .order('active', { ascending: false })
-        .order('name'),
+        supabase
+          .from('work_sites')
+          .select('*')
+          .order('active', {
+            ascending: false,
+          })
+          .order('name'),
 
-      supabase
-        .from('work_types')
-        .select('*')
-        .order('name'),
+        supabase
+          .from('work_types')
+          .select('*')
+          .order('name'),
 
-      supabase
-        .from('work_days')
-        .select(`
-          id,
-          work_date,
-          general_notes,
-          worker_daily_records(
+        supabase
+          .from('work_days')
+          .select(`
             id,
-            worker_id,
-            status,
-            site_id,
-            work_type_id,
-            work_details,
-            notes,
-            absence_reason,
-            workers(name),
-            work_sites(name),
-            work_types(name)
+            work_date,
+            general_notes,
+            is_holiday,
+            holiday_reason,
+            worker_daily_records(
+              id,
+              worker_id,
+              status,
+              site_id,
+              work_type_id,
+              work_details,
+              notes,
+              absence_reason,
+              workers(name),
+              work_sites(name),
+              work_types(name)
+            )
+          `)
+          .gte(
+            'work_date',
+            monthRangeValue.start
           )
-        `)
-        .gte('work_date', monthRangeValue.start)
-        .lte('work_date', monthRangeValue.end)
-        .order('work_date', { ascending: true }),
-    ])
+          .lte(
+            'work_date',
+            monthRangeValue.end
+          )
+          .order('work_date', {
+            ascending: true,
+          }),
+      ])
 
-    if (w.error || s.error || t.error || d.error) {
-      setError('تعذر تحميل بيانات السجل. تأكد من اتصال Supabase.')
+    if (
+      w.error ||
+      s.error ||
+      t.error ||
+      d.error
+    ) {
+      setError(
+        'تعذر تحميل بيانات السجل. تأكد من اتصال Supabase.'
+      )
     }
 
     setWorkers(w.data || [])
@@ -286,13 +374,22 @@ export default function DailyLog() {
     load()
   }, [viewYear, viewMonth])
 
-  // فتح التاريخ المطلوب من Calendar / Archive / Search.
   useEffect(() => {
-    const requested = params.get('date')
+    const requested =
+      params.get('date')
 
-    if (!requested || requested > localISO() || loading) return
+    if (
+      !requested ||
+      requested > localISO() ||
+      loading
+    ) {
+      return
+    }
 
-    const [requestedYear, requestedMonth] = requested
+    const [
+      requestedYear,
+      requestedMonth,
+    ] = requested
       .split('-')
       .map(Number)
 
@@ -301,48 +398,74 @@ export default function DailyLog() {
       requestedMonth - 1 !== viewMonth
     ) {
       setViewYear(requestedYear)
-      setViewMonth(requestedMonth - 1)
+      setViewMonth(
+        requestedMonth - 1
+      )
       return
     }
 
     let cancelled = false
 
     async function openRequestedDate() {
-      const cached = days.find(d => d.work_date === requested)
+      const cached = days.find(
+        d => d.work_date === requested
+      )
 
       if (cached) {
         if (!cancelled) {
           setDate(requested)
           setGeneralNotes('')
+          setIsHoliday(false)
           setSelectedDay(null)
-          setRows(buildRows(null, activeWorkers))
+          setRows(
+            buildRows(null, activeWorkers)
+          )
+
           setError(
             'هذا التاريخ مسجل مسبقاً. إذا بدك تعدّل عليه، استخدم زر "تعديل" من قائمة السجلات.'
           )
         }
+
         return
       }
 
-      const { data, error: fetchError } = await daySelect(requested)
+      const {
+        data,
+        error: fetchError,
+      } = await daySelect(requested)
 
       if (cancelled) return
 
       if (fetchError) {
-        setError('تعذر فتح السجل المطلوب.')
+        setError(
+          'تعذر فتح السجل المطلوب.'
+        )
         prepareNewDate(requested)
         return
       }
 
       if (data) {
         setDays(prev =>
-          [...prev.filter(d => d.id !== data.id), data]
-            .sort((a, b) => a.work_date.localeCompare(b.work_date))
+          [
+            ...prev.filter(
+              d => d.id !== data.id
+            ),
+            data,
+          ].sort((a, b) =>
+            a.work_date.localeCompare(
+              b.work_date
+            )
+          )
         )
 
         setDate(requested)
         setGeneralNotes('')
+        setIsHoliday(false)
         setSelectedDay(null)
-        setRows(buildRows(null, activeWorkers))
+        setRows(
+          buildRows(null, activeWorkers)
+        )
+
         setError(
           'هذا التاريخ مسجل مسبقاً. إذا بدك تعدّل عليه، استخدم زر "تعديل" من قائمة السجلات.'
         )
@@ -356,66 +479,119 @@ export default function DailyLog() {
     return () => {
       cancelled = true
     }
-  }, [params, loading, days, workers, viewYear, viewMonth])
+  }, [
+    params,
+    loading,
+    days,
+    workers,
+    viewYear,
+    viewMonth,
+  ])
 
   useEffect(() => {
     if (loading) return
 
-    const requested = params.get('date')
+    const requested =
+      params.get('date')
+
     if (requested) return
 
     restoreDraft()
-  }, [loading, viewYear, viewMonth])
+  }, [
+    loading,
+    viewYear,
+    viewMonth,
+  ])
 
   useEffect(() => {
     if (loading) return
     saveDraft()
-  }, [date, generalNotes, rows, selectedDay, loading, viewYear, viewMonth])
+  }, [
+    date,
+    generalNotes,
+    isHoliday,
+    rows,
+    selectedDay,
+    loading,
+    viewYear,
+    viewMonth,
+  ])
 
   function prepareNewDate(iso) {
     if (!iso) return
 
     if (iso > localISO()) {
-      setError('لا يمكن تسجيل تاريخ مستقبلي.')
+      setError(
+        'لا يمكن تسجيل تاريخ مستقبلي.'
+      )
       return
     }
 
-    const existing = days.find(d => d.work_date === iso)
+    const existing =
+      days.find(
+        d => d.work_date === iso
+      )
 
     if (existing) {
       setDate(iso)
       setGeneralNotes('')
+      setIsHoliday(false)
       setSelectedDay(null)
-      setRows(buildRows(null, activeWorkers))
+      setRows(
+        buildRows(null, activeWorkers)
+      )
+
       setError(
         'هذا التاريخ مسجل مسبقاً. إذا بدك تعدّل عليه، استخدم زر "تعديل" من قائمة السجلات.'
       )
+
       return
     }
 
     setDate(iso)
     setGeneralNotes('')
+    setIsHoliday(false)
     setSelectedDay(null)
-    setRows(buildRows(null, activeWorkers))
+    setRows(
+      buildRows(null, activeWorkers)
+    )
     setError('')
   }
 
   function editDay(day) {
     clearDraft(
-      `worklog-daily-log-draft-${day.work_date.slice(0, 4)}-${day.work_date.slice(5, 7)}`
+      `worklog-daily-log-draft-${day.work_date.slice(
+        0,
+        4
+      )}-${day.work_date.slice(5, 7)}`
     )
 
     const recordedIds = new Set(
-      (day.worker_daily_records || []).map(r => r.worker_id)
+      (day.worker_daily_records || []).map(
+        r => r.worker_id
+      )
     )
 
     const list = workers.filter(
-      w => w.active || recordedIds.has(w.id)
+      w =>
+        w.active ||
+        recordedIds.has(w.id)
     )
 
     setDate(day.work_date)
-    setGeneralNotes(day.general_notes || '')
-    setRows(buildRows(day, list))
+
+    setGeneralNotes(
+      day.general_notes || ''
+    )
+
+    setIsHoliday(
+      Boolean(day.is_holiday)
+    )
+
+    setRows(
+      buildRows(day, list)
+    )
+
     setSelectedDay(day.id)
     setError('')
 
@@ -427,12 +603,25 @@ export default function DailyLog() {
 
   function reset() {
     clearDraft()
-    const currentYear = Number(localISO().slice(0, 4))
-    const currentMonth = Number(localISO().slice(5, 7)) - 1
-    const range = monthRange(viewYear, viewMonth)
+
+    const currentYear =
+      Number(
+        localISO().slice(0, 4)
+      )
+
+    const currentMonth =
+      Number(
+        localISO().slice(5, 7)
+      ) - 1
+
+    const range = monthRange(
+      viewYear,
+      viewMonth
+    )
 
     const resetDate =
-      viewYear === currentYear && viewMonth === currentMonth
+      viewYear === currentYear &&
+      viewMonth === currentMonth
         ? localISO()
         : range.end < localISO()
         ? range.end
@@ -440,22 +629,33 @@ export default function DailyLog() {
 
     setDate(resetDate)
     setGeneralNotes('')
+    setIsHoliday(false)
     setSelectedDay(null)
-    setRows(buildRows(null, activeWorkers))
+    setRows(
+      buildRows(null, activeWorkers)
+    )
     setError('')
   }
 
-  function change(id, key, value) {
+  function change(
+    id,
+    key,
+    value
+  ) {
     setRows(prev => {
       const next = {
         ...prev,
         [id]: {
-          ...(prev[id] || emptyRow()),
+          ...(prev[id] ||
+            emptyRow()),
           [key]: value,
         },
       }
 
-      if (key === 'status' && value === 'absent') {
+      if (
+        key === 'status' &&
+        value === 'absent'
+      ) {
         next[id] = {
           ...next[id],
           siteId: '',
@@ -465,7 +665,10 @@ export default function DailyLog() {
         }
       }
 
-      if (key === 'status' && value === 'present') {
+      if (
+        key === 'status' &&
+        value === 'present'
+      ) {
         next[id] = {
           ...next[id],
           absenceReason: '',
@@ -482,7 +685,8 @@ export default function DailyLog() {
 
       formWorkers.forEach(w => {
         next[w.id] = {
-          ...(next[w.id] || emptyRow()),
+          ...(next[w.id] ||
+            emptyRow()),
           status,
         }
 
@@ -500,17 +704,25 @@ export default function DailyLog() {
     })
   }
 
-  function applyAll(key, value) {
+  function applyAll(
+    key,
+    value
+  ) {
     if (!value) return
 
     setRows(prev => {
       const next = { ...prev }
 
       formWorkers
-        .filter(w => next[w.id]?.status === 'present')
+        .filter(
+          w =>
+            next[w.id]?.status ===
+            'present'
+        )
         .forEach(w => {
           next[w.id] = {
-            ...(next[w.id] || emptyRow()),
+            ...(next[w.id] ||
+              emptyRow()),
             [key]: value,
           }
         })
@@ -520,20 +732,34 @@ export default function DailyLog() {
   }
 
   async function copyYesterday() {
-    const d = new Date(`${date}T00:00:00`)
-    d.setDate(d.getDate() - 1)
+    const d = new Date(
+      `${date}T00:00:00`
+    )
+
+    d.setDate(
+      d.getDate() - 1
+    )
 
     const yesterday = localISO(d)
 
-    let day = days.find(x => x.work_date === yesterday)
+    let day = days.find(
+      x =>
+        x.work_date ===
+        yesterday
+    )
 
     if (!day) {
-      const { data, error: fetchError } = await supabase
+      const {
+        data,
+        error: fetchError,
+      } = await supabase
         .from('work_days')
         .select(`
           id,
           work_date,
           general_notes,
+          is_holiday,
+          holiday_reason,
           worker_daily_records(
             id,
             worker_id,
@@ -548,11 +774,16 @@ export default function DailyLog() {
             work_types(name)
           )
         `)
-        .eq('work_date', yesterday)
+        .eq(
+          'work_date',
+          yesterday
+        )
         .maybeSingle()
 
       if (fetchError) {
-        setError('تعذر قراءة سجل أمس.')
+        setError(
+          'تعذر قراءة سجل أمس.'
+        )
         return
       }
 
@@ -560,12 +791,31 @@ export default function DailyLog() {
     }
 
     if (!day) {
-      setError('لا يوجد سجل لليوم السابق.')
+      setError(
+        'لا يوجد سجل لليوم السابق.'
+      )
       return
     }
 
-    setRows(buildRows(day, formWorkers))
-    setGeneralNotes(day.general_notes || '')
+    if (day.is_holiday) {
+      setError(
+        'اليوم السابق كان عطلة ولا يمكن نسخ بيانات العمال منه.'
+      )
+      return
+    }
+
+    setRows(
+      buildRows(
+        day,
+        formWorkers
+      )
+    )
+
+    setGeneralNotes(
+      day.general_notes || ''
+    )
+
+    setIsHoliday(false)
     setSelectedDay(null)
     setError('')
   }
@@ -576,34 +826,52 @@ export default function DailyLog() {
     if (!clean) return null
 
     const found = types.find(
-      t => t.name.toLowerCase() === clean.toLowerCase()
+      t =>
+        t.name.toLowerCase() ===
+        clean.toLowerCase()
     )
 
     if (found) return found.id
 
-    const { data, error: insertError } = await supabase
+    const {
+      data,
+      error: insertError,
+    } = await supabase
       .from('work_types')
-      .insert({ name: clean })
+      .insert({
+        name: clean,
+      })
       .select()
       .single()
 
-    if (insertError?.code === '23505') {
-      const again = await supabase
+    if (
+      insertError?.code ===
+      '23505'
+    ) {
+      const {
+        data: again,
+        error: againError,
+      } = await supabase
         .from('work_types')
         .select('id,name')
         .eq('name', clean)
         .single()
 
-      if (again.error) throw again.error
+      if (againError)
+        throw againError
 
-      return again.data.id
+      return again.id
     }
 
-    if (insertError) throw insertError
+    if (insertError)
+      throw insertError
 
     setTypes(prev =>
-      [...prev, data].sort((a, b) =>
-        a.name.localeCompare(b.name)
+      [...prev, data].sort(
+        (a, b) =>
+          a.name.localeCompare(
+            b.name
+          )
       )
     )
 
@@ -615,61 +883,109 @@ export default function DailyLog() {
     setError('')
 
     if (date > localISO()) {
-      setError('لا يمكن تسجيل تاريخ مستقبلي.')
-      return
-    }
-
-    if (!formWorkers.length) {
-      setError('أضف العمال أولاً.')
-      return
-    }
-
-    const incomplete = formWorkers.filter(
-      w => !rows[w.id]?.status
-    )
-
-    if (incomplete.length) {
       setError(
-        `حدد حالة كل العمال قبل الحفظ. المتبقي: ${incomplete
-          .map(w => w.name)
-          .join('، ')}`
+        'لا يمكن تسجيل تاريخ مستقبلي.'
       )
       return
     }
 
-    const missingSite = formWorkers.filter(
-      w =>
-        rows[w.id]?.status === 'present' &&
-        !rows[w.id]?.siteId
-    )
+    const existingForSelected =
+      selectedDay
+        ? days.find(
+            d =>
+              d.id ===
+              selectedDay
+          )
+        : null
 
-    if (missingSite.length) {
+    if (
+      isHoliday &&
+      existingForSelected &&
+      (
+        existingForSelected
+          .worker_daily_records
+          ?.length || 0
+      ) > 0
+    ) {
       setError(
-        `اختر موقع العمل للعمال الحاضرين: ${missingSite
-          .map(w => w.name)
-          .join('، ')}`
+        'هذا اليوم يحتوي سجلات عمال. لا يمكن تحويله إلى عطلة قبل معالجة السجلات الموجودة.'
       )
       return
     }
 
-    // إذا كان هذا نموذج إضافة جديد والتاريخ موجوداً فعلياً، نحذّر فقط.
-    // لا نفتح السجل القديم ولا نغيّر البيانات التي كتبها المستخدم.
     if (!selectedDay) {
-      const { data: existingDay, error: existingErr } =
-        await daySelect(date)
+      const {
+        data: existingDay,
+        error: existingErr,
+      } = await daySelect(date)
 
       if (existingErr) {
-        setError('تعذر التحقق من وجود سجل لهذا التاريخ.')
+        setError(
+          'تعذر التحقق من وجود سجل لهذا التاريخ.'
+        )
         return
       }
 
       if (existingDay) {
         setDays(prev =>
-          [...prev.filter(d => d.id !== existingDay.id), existingDay]
-            .sort((a, b) => a.work_date.localeCompare(b.work_date))
+          [
+            ...prev.filter(
+              d =>
+                d.id !==
+                existingDay.id
+            ),
+            existingDay,
+          ].sort((a, b) =>
+            a.work_date.localeCompare(
+              b.work_date
+            )
+          )
         )
+
         setError(
           'هذا التاريخ مسجل مسبقاً. لم يتم حفظ البيانات الجديدة. إذا بدك تعدّل عليه، استخدم زر "تعديل" من قائمة السجلات.'
+        )
+
+        return
+      }
+    }
+
+    if (!isHoliday) {
+      if (!formWorkers.length) {
+        setError(
+          'أضف العمال أولاً.'
+        )
+        return
+      }
+
+      const incomplete =
+        formWorkers.filter(
+          w =>
+            !rows[w.id]?.status
+        )
+
+      if (incomplete.length) {
+        setError(
+          `حدد حالة كل العمال قبل الحفظ. المتبقي: ${incomplete
+            .map(w => w.name)
+            .join('، ')}`
+        )
+        return
+      }
+
+      const missingSite =
+        formWorkers.filter(
+          w =>
+            rows[w.id]?.status ===
+              'present' &&
+            !rows[w.id]?.siteId
+        )
+
+      if (missingSite.length) {
+        setError(
+          `اختر موقع العمل للعمال الحاضرين: ${missingSite
+            .map(w => w.name)
+            .join('، ')}`
         )
         return
       }
@@ -685,68 +1001,124 @@ export default function DailyLog() {
         .from('work_days')
         .upsert(
           {
-            ...(selectedDay ? { id: selectedDay } : {}),
+            ...(selectedDay
+              ? {
+                  id: selectedDay,
+                }
+              : {}),
             work_date: date,
             general_notes:
-              generalNotes.trim() || null,
+              generalNotes.trim() ||
+              null,
+            is_holiday:
+              isHoliday,
+            holiday_reason:
+              null,
           },
-          { onConflict: 'work_date' }
+          {
+            onConflict:
+              'work_date',
+          }
         )
         .select()
         .single()
 
       if (dayErr) throw dayErr
 
+      if (isHoliday) {
+        clearDraft()
+        reset()
+        await load()
+        return
+      }
+
       const payload = []
 
-      for (const w of formWorkers) {
-        const r = rows[w.id]
+      for (
+        const w of formWorkers
+      ) {
+        const r =
+          rows[w.id]
 
         payload.push({
-          work_day_id: day.id,
-          worker_id: w.id,
-          status: r.status,
+          work_day_id:
+            day.id,
+
+          worker_id:
+            w.id,
+
+          status:
+            r.status,
+
           site_id:
-            r.status === 'present'
+            r.status ===
+            'present'
               ? r.siteId
               : null,
+
           work_type_id:
-            r.status === 'present'
+            r.status ===
+            'present'
               ? await ensureType(
                   r.workTypeId
-                    ? types.find(t => t.id === r.workTypeId)?.name
+                    ? types.find(
+                        t =>
+                          t.id ===
+                          r.workTypeId
+                      )?.name
                     : r.workTypeName
                 )
               : null,
+
           work_details:
-            r.status === 'present'
-              ? r.details?.trim() || null
+            r.status ===
+            'present'
+              ? r.details?.trim() ||
+                null
               : null,
-          notes: r.notes?.trim() || null,
+
+          notes:
+            r.notes?.trim() ||
+            null,
+
           absence_reason:
-            r.status === 'absent'
-              ? r.absenceReason?.trim() || null
+            r.status ===
+            'absent'
+              ? r.absenceReason?.trim() ||
+                null
               : null,
         })
       }
 
-      // نعمل Upsert أولاً.
-      // بعد نجاحه نحذف فقط السطور التي لم تعد موجودة.
-      // هيك ما بنخسر سجلات العمال القدامى.
-      const { error: rowErr } = await supabase
-        .from('worker_daily_records')
+      const {
+        error: rowErr,
+      } = await supabase
+        .from(
+          'worker_daily_records'
+        )
         .upsert(payload, {
-          onConflict: 'work_day_id,worker_id',
+          onConflict:
+            'work_day_id,worker_id',
         })
 
-      if (rowErr) throw rowErr
+      if (rowErr)
+        throw rowErr
 
-      const keepIds = formWorkers.map(w => w.id)
+      const keepIds =
+        formWorkers.map(
+          w => w.id
+        )
 
-      const staleQuery = supabase
-        .from('worker_daily_records')
-        .delete()
-        .eq('work_day_id', day.id)
+      const staleQuery =
+        supabase
+          .from(
+            'worker_daily_records'
+          )
+          .delete()
+          .eq(
+            'work_day_id',
+            day.id
+          )
 
       if (keepIds.length) {
         staleQuery.not(
@@ -756,15 +1128,24 @@ export default function DailyLog() {
         )
       }
 
-      const { error: staleErr } = await staleQuery
+      const {
+        error: staleErr,
+      } = await staleQuery
 
-      if (staleErr) throw staleErr
+      if (staleErr)
+        throw staleErr
 
       await supabase
         .from('notifications')
         .delete()
-        .eq('type', 'missing_day')
-        .eq('related_date', date)
+        .eq(
+          'type',
+          'missing_day'
+        )
+        .eq(
+          'related_date',
+          date
+        )
 
       clearDraft()
       reset()
@@ -774,7 +1155,8 @@ export default function DailyLog() {
         err.code === '23505'
           ? 'يوجد تعارض في السجل. حدّث الصفحة وحاول مرة أخرى.'
           : `تعذر الحفظ: ${
-              err.message || 'خطأ غير معروف'
+              err.message ||
+              'خطأ غير معروف'
             }`
       )
     } finally {
@@ -797,22 +1179,39 @@ export default function DailyLog() {
 
     const snapshot = {
       id: day.id,
-      work_date: day.work_date,
-      general_notes: day.general_notes || null,
+      work_date:
+        day.work_date,
+
+      general_notes:
+        day.general_notes ||
+        null,
+
+      is_holiday:
+        Boolean(day.is_holiday),
+
+      holiday_reason:
+        day.holiday_reason ||
+        null,
+
       worker_daily_records:
-        day.worker_daily_records || [],
+        day.worker_daily_records ||
+        [],
     }
 
-    // نحفظ النسخة قبل الحذف.
     const {
       data: deleted,
       error: archiveError,
     } = await supabase
-      .from('deleted_records')
+      .from(
+        'deleted_records'
+      )
       .insert({
-        table_name: 'work_days',
-        record_id: day.id,
-        record_data: snapshot,
+        table_name:
+          'work_days',
+        record_id:
+          day.id,
+        record_data:
+          snapshot,
       })
       .select()
       .single()
@@ -824,16 +1223,26 @@ export default function DailyLog() {
       return
     }
 
-    const { error: deleteError } = await supabase
+    const {
+      error: deleteError,
+    } = await supabase
       .from('work_days')
       .delete()
-      .eq('id', day.id)
+      .eq(
+        'id',
+        day.id
+      )
 
     if (deleteError) {
       await supabase
-        .from('deleted_records')
+        .from(
+          'deleted_records'
+        )
         .delete()
-        .eq('id', deleted.id)
+        .eq(
+          'id',
+          deleted.id
+        )
 
       setError(
         `تعذر حذف السجل: ${deleteError.message}`
@@ -841,21 +1250,46 @@ export default function DailyLog() {
       return
     }
 
-    if (selectedDay === day.id) reset()
+    if (
+      selectedDay ===
+      day.id
+    ) {
+      reset()
+    }
 
-    // بعد حذف يوم قديم، يصبح اليوم Missing مرة أخرى.
-    if (day.work_date <= localISO()) {
-      await supabase.from('notifications').insert({
-        type: 'missing_day',
-        message: `لا يوجد سجل عمل ليوم ${formatDate(day.work_date)}.`,
-        related_date: day.work_date,
-      })
+    if (
+      day.work_date <=
+      localISO()
+    ) {
+      await supabase
+        .from(
+          'notifications'
+        )
+        .upsert(
+          {
+            type: 'missing_day',
+            message: `لا يوجد سجل عمل ليوم ${formatDate(
+              day.work_date
+            )}.`,
+            related_date:
+              day.work_date,
+            is_read: false,
+          },
+          {
+            onConflict:
+              'type,related_date',
+            ignoreDuplicates:
+              true,
+          }
+        )
     }
 
     await load()
   }
 
-  if (loading) return <Loading />
+  if (loading) {
+    return <Loading />
+  }
 
   return (
     <div className="page stack-lg">
@@ -866,22 +1300,34 @@ export default function DailyLog() {
 
       <div className="page-header">
         <div>
-          <span className="muted small">الشهر المعروض</span>
+          <span className="muted small">
+            الشهر المعروض
+          </span>
+
           <div className="month-picker">
             <button
               type="button"
               className="secondary"
-              onClick={() => changeMonth(-1)}
+              onClick={() =>
+                changeMonth(-1)
+              }
             >
               ‹
             </button>
 
-            <strong>{formatMonth(viewYear, viewMonth)}</strong>
+            <strong>
+              {formatMonth(
+                viewYear,
+                viewMonth
+              )}
+            </strong>
 
             <button
               type="button"
               className="secondary"
-              onClick={() => changeMonth(1)}
+              onClick={() =>
+                changeMonth(1)
+              }
             >
               ›
             </button>
@@ -901,287 +1347,401 @@ export default function DailyLog() {
               max={localISO()}
               disabled={!!selectedDay}
               onChange={e =>
-                prepareNewDate(e.target.value)
+                prepareNewDate(
+                  e.target.value
+                )
               }
             />
           </Field>
 
           <div className="date-preview">
-            <span>{weekdayName(date)}</span>
-            <strong>{formatDate(date)}</strong>
+            <span>
+              {weekdayName(date)}
+            </span>
+
+            <strong>
+              {formatDate(date)}
+            </strong>
           </div>
 
           <Field label="ملاحظات اليوم">
             <input
               value={generalNotes}
               onChange={e =>
-                setGeneralNotes(e.target.value)
+                setGeneralNotes(
+                  e.target.value
+                )
               }
               placeholder="ملاحظة عامة اختيارية"
             />
           </Field>
         </div>
 
-        <div className="toolbar">
-          <div className="toolbar-title">
-            العمال <span>{formWorkers.length}</span>
-          </div>
-
-          <input
-            className="compact-search"
-            placeholder="فلترة العمال..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => markAll('present')}
-          >
-            تحديد الكل حاضر
-          </button>
-
-          <button
-            type="button"
-            className="secondary"
-            onClick={() => markAll('absent')}
-          >
-            تحديد الكل غائب
-          </button>
-
-          <button
-            type="button"
-            className="secondary"
-            onClick={copyYesterday}
-          >
-            نسخ أمس
-          </button>
-        </div>
-
-        {selectedDay &&
-          formWorkers.some(w => !w.active) && (
-            <div className="alert warning">
-              هذا السجل يحتوي عمالاً غير نشطين حالياً.
-              سيبقى سجلهم محفوظاً ويمكنك تعديله.
-            </div>
-          )}
-
-        <div className="bulk-row">
-          <span className="muted small">
-            تطبيق على الحاضرين:
-          </span>
-
-          <select
-            onChange={e =>
-              applyAll('siteId', e.target.value)
-            }
-            defaultValue=""
-          >
-            <option value="">
-              اختر موقعاً
-            </option>
-
-            {selectableSites.map(s => (
-              <option
-                key={s.id}
-                value={s.id}
-              >
-                {s.name}
-                {!s.active
-                  ? ' — معطّل'
-                  : ''}
-              </option>
-            ))}
-          </select>
-
-          <select
-            onChange={e =>
-              applyAll(
-                'workTypeId',
-                e.target.value
-              )
-            }
-            defaultValue=""
-          >
-            <option value="">
-              اختر نوع عمل
-            </option>
-
-            {types.map(t => (
-              <option
-                key={t.id}
-                value={t.id}
-              >
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <datalist id="work-types">
-          {types.map(t => (
-            <option
-              key={t.id}
-              value={t.name}
-            />
-          ))}
-        </datalist>
-
-        <div className="worker-log-list">
-          {visibleWorkers.map(w => {
-            const r =
-              rows[w.id] || emptyRow()
-
-            return (
-              <div
-                className={`worker-log-row ${
-                  r.status || ''
-                }`}
-                key={w.id}
-              >
-                <div className="worker-name">
-                  <strong>{w.name}</strong>
-
-                  <span>
-                    {r.status === 'present'
-                      ? 'حاضر'
-                      : r.status === 'absent'
-                      ? 'غائب'
-                      : 'لم يُحدد'}
-
-                    {!w.active
-                      ? ' · غير نشط حالياً'
-                      : ''}
-                  </span>
-                </div>
-
-                <select
-                  value={r.status}
-                  onChange={e =>
-                    change(
-                      w.id,
-                      'status',
-                      e.target.value
+        <div className="holiday-box">
+          <label className="holiday-check">
+            <input
+              type="checkbox"
+              checked={isHoliday}
+              onChange={e => {
+                setIsHoliday(
+                  e.target.checked
+                )
+              }}
+              disabled={
+                Boolean(
+                  selectedDay &&
+                    (
+                      days.find(
+                        d =>
+                          d.id ===
+                          selectedDay
+                      )?.worker_daily_records
+                        ?.length
                     )
-                  }
-                >
-                  <option value="">
-                    الحالة
-                  </option>
-                  <option value="present">
-                    حاضر
-                  </option>
-                  <option value="absent">
-                    غائب
-                  </option>
-                </select>
+                )
+              }
+            />
 
-                {r.status === 'present' ? (
-                  <>
-                    <select
-                      value={r.siteId}
-                      onChange={e =>
-                        change(
-                          w.id,
-                          'siteId',
-                          e.target.value
-                        )
-                      }
-                    >
-                      <option value="">
-                        الموقع
-                      </option>
-
-                      {selectableSites.map(s => (
-                        <option
-                          key={s.id}
-                          value={s.id}
-                        >
-                          {s.name}
-                          {!s.active
-                            ? ' — معطّل'
-                            : ''}
-                        </option>
-                      ))}
-                    </select>
-
-                    <input
-                      list="work-types"
-                      value={
-                        r.workTypeName ||
-                        (r.workTypeId
-                          ? types.find(
-                              t =>
-                                t.id ===
-                                r.workTypeId
-                            )?.name || ''
-                          : '')
-                      }
-                      onChange={e => {
-                        const match =
-                          types.find(
-                            t =>
-                              t.name.toLowerCase() ===
-                              e.target.value.toLowerCase()
-                          )
-
-                        change(
-                          w.id,
-                          'workTypeId',
-                          match?.id || ''
-                        )
-
-                        change(
-                          w.id,
-                          'workTypeName',
-                          e.target.value
-                        )
-                      }}
-                      placeholder="نوع العمل"
-                    />
-
-                    <input
-                      value={r.details}
-                      onChange={e =>
-                        change(
-                          w.id,
-                          'details',
-                          e.target.value
-                        )
-                      }
-                      placeholder="شو عمل؟"
-                    />
-
-                    <input
-                      value={r.notes}
-                      onChange={e =>
-                        change(
-                          w.id,
-                          'notes',
-                          e.target.value
-                        )
-                      }
-                      placeholder="ملاحظة"
-                    />
-                  </>
-                ) : (
-                  <input
-                    value={r.absenceReason}
-                    onChange={e =>
-                      change(
-                        w.id,
-                        'absenceReason',
-                        e.target.value
-                      )
-                    }
-                    placeholder="سبب الغياب (اختياري)"
-                  />
-                )}
-              </div>
-            )
-          })}
+            <span>
+              هذا اليوم عطلة
+            </span>
+          </label>
         </div>
+
+        {!isHoliday && (
+          <>
+            <div className="toolbar">
+              <div className="toolbar-title">
+                العمال{' '}
+                <span>
+                  {formWorkers.length}
+                </span>
+              </div>
+
+              <input
+                className="compact-search"
+                placeholder="فلترة العمال..."
+                value={search}
+                onChange={e =>
+                  setSearch(
+                    e.target.value
+                  )
+                }
+              />
+
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  markAll(
+                    'present'
+                  )
+                }
+              >
+                تحديد الكل حاضر
+              </button>
+
+              <button
+                type="button"
+                className="secondary"
+                onClick={() =>
+                  markAll(
+                    'absent'
+                  )
+                }
+              >
+                تحديد الكل غائب
+              </button>
+
+              <button
+                type="button"
+                className="secondary"
+                onClick={
+                  copyYesterday
+                }
+              >
+                نسخ أمس
+              </button>
+            </div>
+
+            {selectedDay &&
+              formWorkers.some(
+                w => !w.active
+              ) && (
+                <div className="alert warning">
+                  هذا السجل يحتوي عمالاً غير نشطين حالياً.
+                  سيبقى سجلهم محفوظاً ويمكنك تعديله.
+                </div>
+              )}
+
+            <div className="bulk-row">
+              <span className="muted small">
+                تطبيق على الحاضرين:
+              </span>
+
+              <select
+                onChange={e =>
+                  applyAll(
+                    'siteId',
+                    e.target.value
+                  )
+                }
+                defaultValue=""
+              >
+                <option value="">
+                  اختر موقعاً
+                </option>
+
+                {selectableSites.map(
+                  s => (
+                    <option
+                      key={s.id}
+                      value={s.id}
+                    >
+                      {s.name}
+                      {!s.active
+                        ? ' — معطّل'
+                        : ''}
+                    </option>
+                  )
+                )}
+              </select>
+
+              <select
+                onChange={e =>
+                  applyAll(
+                    'workTypeId',
+                    e.target.value
+                  )
+                }
+                defaultValue=""
+              >
+                <option value="">
+                  اختر نوع عمل
+                </option>
+
+                {types.map(
+                  t => (
+                    <option
+                      key={t.id}
+                      value={t.id}
+                    >
+                      {t.name}
+                    </option>
+                  )
+                )}
+              </select>
+            </div>
+
+            <datalist id="work-types">
+              {types.map(
+                t => (
+                  <option
+                    key={t.id}
+                    value={t.name}
+                  />
+                )
+              )}
+            </datalist>
+
+            <div className="worker-log-list">
+              {visibleWorkers.map(
+                w => {
+                  const r =
+                    rows[w.id] ||
+                    emptyRow()
+
+                  return (
+                    <div
+                      className={`worker-log-row ${
+                        r.status ||
+                        ''
+                      }`}
+                      key={w.id}
+                    >
+                      <div className="worker-name">
+                        <strong>
+                          {w.name}
+                        </strong>
+
+                        <span>
+                          {r.status ===
+                          'present'
+                            ? 'حاضر'
+                            : r.status ===
+                              'absent'
+                            ? 'غائب'
+                            : 'لم يُحدد'}
+
+                          {!w.active
+                            ? ' · غير نشط حالياً'
+                            : ''}
+                        </span>
+                      </div>
+
+                      <select
+                        value={
+                          r.status
+                        }
+                        onChange={e =>
+                          change(
+                            w.id,
+                            'status',
+                            e.target.value
+                          )
+                        }
+                      >
+                        <option value="">
+                          الحالة
+                        </option>
+
+                        <option value="present">
+                          حاضر
+                        </option>
+
+                        <option value="absent">
+                          غائب
+                        </option>
+                      </select>
+
+                      {r.status ===
+                      'present' ? (
+                        <>
+                          <select
+                            value={
+                              r.siteId
+                            }
+                            onChange={e =>
+                              change(
+                                w.id,
+                                'siteId',
+                                e.target.value
+                              )
+                            }
+                          >
+                            <option value="">
+                              الموقع
+                            </option>
+
+                            {selectableSites.map(
+                              s => (
+                                <option
+                                  key={
+                                    s.id
+                                  }
+                                  value={
+                                    s.id
+                                  }
+                                >
+                                  {s.name}
+                                  {!s.active
+                                    ? ' — معطّل'
+                                    : ''}
+                                </option>
+                              )
+                            )}
+                          </select>
+
+                          <input
+                            list="work-types"
+                            value={
+                              r.workTypeName ||
+                              (r.workTypeId
+                                ? types.find(
+                                    t =>
+                                      t.id ===
+                                      r.workTypeId
+                                  )?.name ||
+                                  ''
+                                : '')
+                            }
+                            onChange={e => {
+                              const match =
+                                types.find(
+                                  t =>
+                                    t.name.toLowerCase() ===
+                                    e.target.value.toLowerCase()
+                                )
+
+                              change(
+                                w.id,
+                                'workTypeId',
+                                match?.id ||
+                                  ''
+                              )
+
+                              change(
+                                w.id,
+                                'workTypeName',
+                                e.target.value
+                              )
+                            }}
+                            placeholder="نوع العمل"
+                          />
+
+                          <input
+                            value={
+                              r.details
+                            }
+                            onChange={e =>
+                              change(
+                                w.id,
+                                'details',
+                                e.target.value
+                              )
+                            }
+                            placeholder="شو عمل؟"
+                          />
+
+                          <input
+                            value={
+                              r.notes
+                            }
+                            onChange={e =>
+                              change(
+                                w.id,
+                                'notes',
+                                e.target.value
+                              )
+                            }
+                            placeholder="ملاحظة"
+                          />
+                        </>
+                      ) : (
+                        <input
+                          value={
+                            r.absenceReason
+                          }
+                          onChange={e =>
+                            change(
+                              w.id,
+                              'absenceReason',
+                              e.target.value
+                            )
+                          }
+                          placeholder="سبب الغياب (اختياري)"
+                        />
+                      )}
+                    </div>
+                  )
+                }
+              )}
+            </div>
+          </>
+        )}
+
+        {isHoliday && (
+          <div className="holiday-preview">
+            <strong>
+              هذا اليوم مسجل كعطلة
+            </strong>
+
+            <span className="muted small">
+              لن يُطلب إدخال حضور أو غياب،
+              ولن يُحسب اليوم كيوم عمل.
+            </span>
+          </div>
+        )}
 
         {error && (
           <div className="alert danger">
@@ -1190,12 +1750,14 @@ export default function DailyLog() {
         )}
 
         <div className="form-actions">
-          <button disabled={saving}>
+          <button
+            disabled={saving}
+          >
             {saving
               ? 'جارٍ الحفظ...'
               : selectedDay
               ? 'حفظ التعديلات'
-              : 'حفظ سجل اليوم'}
+              : 'حفظ السجل'}
           </button>
 
           {selectedDay && (
@@ -1213,15 +1775,20 @@ export default function DailyLog() {
       <section className="card">
         <div className="section-head">
           <div>
-            <h2>سجلات الشهر</h2>
+            <h2>
+              سجلات الشهر
+            </h2>
+
             <p className="muted small">
-              اضغط على أي يوم لتعديله.
+              اضغط على تعديل لتعديل السجل.
             </p>
           </div>
         </div>
 
         {days.length === 0 ? (
-          <Empty text="لا توجد سجلات بعد." />
+          <div className="empty">
+            لا توجد سجلات بعد.
+          </div>
         ) : (
           <div className="table-wrap">
             <table>
@@ -1229,6 +1796,7 @@ export default function DailyLog() {
                 <tr>
                   <th>التاريخ</th>
                   <th>اليوم</th>
+                  <th>الحالة</th>
                   <th>الحضور</th>
                   <th>الغياب</th>
                   <th>المواقع</th>
@@ -1245,12 +1813,16 @@ export default function DailyLog() {
 
                   const present =
                     rr.filter(
-                      x => x.status === 'present'
+                      x =>
+                        x.status ===
+                        'present'
                     )
 
                   const absent =
                     rr.filter(
-                      x => x.status === 'absent'
+                      x =>
+                        x.status ===
+                        'absent'
                     )
 
                   const site = [
@@ -1258,7 +1830,9 @@ export default function DailyLog() {
                       present
                         .map(
                           x =>
-                            x.work_sites?.name
+                            x
+                              .work_sites
+                              ?.name
                         )
                         .filter(Boolean)
                     ),
@@ -1269,14 +1843,18 @@ export default function DailyLog() {
                       present
                         .map(
                           x =>
-                            x.work_types?.name
+                            x
+                              .work_types
+                              ?.name
                         )
                         .filter(Boolean)
                     ),
                   ]
 
                   return (
-                    <tr key={d.id}>
+                    <tr
+                      key={d.id}
+                    >
                       <td>
                         {formatDate(
                           d.work_date
@@ -1290,23 +1868,55 @@ export default function DailyLog() {
                       </td>
 
                       <td>
-                        <span className="pill success">
-                          {present.length}
-                        </span>
+                        {d.is_holiday ? (
+                          <span className="pill holiday-pill">
+                            عطلة
+                          </span>
+                        ) : (
+                          <span className="muted small">
+                            يوم عمل
+                          </span>
+                        )}
                       </td>
 
                       <td>
-                        <span className="pill danger">
-                          {absent.length}
-                        </span>
+                        {d.is_holiday
+                          ? '—'
+                          : (
+                              <span className="pill success">
+                                {
+                                  present.length
+                                }
+                              </span>
+                            )}
                       </td>
 
                       <td>
-                        {site.join('، ') || '—'}
+                        {d.is_holiday
+                          ? '—'
+                          : (
+                              <span className="pill danger">
+                                {
+                                  absent.length
+                                }
+                              </span>
+                            )}
                       </td>
 
                       <td>
-                        {wt.join('، ') || '—'}
+                        {d.is_holiday
+                          ? '—'
+                          : site.join(
+                              '، '
+                            ) || '—'}
+                      </td>
+
+                      <td>
+                        {d.is_holiday
+                          ? 'عطلة'
+                          : wt.join(
+                              '، '
+                            ) || '—'}
                       </td>
 
                       <td>
@@ -1345,33 +1955,30 @@ export default function DailyLog() {
 function PageHeader({
   title,
   subtitle,
-  action,
 }) {
   return (
     <div className="page-header">
       <div>
         <h1>{title}</h1>
+
         <p className="muted">
           {subtitle}
         </p>
       </div>
-
-      {action}
     </div>
   )
 }
 
-function Field({ label, children }) {
+function Field({
+  label,
+  children,
+}) {
   return (
     <div className="field">
       <label>{label}</label>
       {children}
     </div>
   )
-}
-
-function Empty({ text }) {
-  return <div className="empty">{text}</div>
 }
 
 function Loading() {
